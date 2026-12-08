@@ -2,7 +2,7 @@
 
 #SBATCH --job-name=compound
 #SBATCH --array=1-68
-#SBATCH --time=12:00:00
+#SBATCH --time=30:00:00
 #SBATCH --ntasks=1
 #SBATCH --mem-per-cpu=10000
 #SBATCH --account=pi-ignat

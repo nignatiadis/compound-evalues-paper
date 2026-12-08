@@ -6,10 +6,13 @@ using Gurobi
 using Empirikos
 using JuMP
 
+include(joinpath(@__DIR__, "one_sided_ttest.jl"))
+
 struct OracleEvalues end 
 struct ZTestEvalues end 
 struct TTestEvalues end 
 struct TTestPvalues end 
+struct OneSidedTTestPvalues end
 struct UniversalInferenceEvalues end 
 struct PluginMixtureEvalues end 
 struct FLocalizedMixtureEvalues end 
@@ -73,6 +76,12 @@ function (::TTestPvalues)(Zs, α, effect_size; Ĝ=nothing, 𝒢=nothing, G_orac
     (evalues=1 ./ sim_ttest_fit.pvalue, rjs_idx=sim_ttest_fit.rj_idx)
 end 
 
+function (::OneSidedTTestPvalues)(Zs, α, effect_size; kwargs...)
+    result = one_sided_ttest(getproperty.(Zs, :tstat), getproperty.(Zs, :ν), α)
+    # Reciprocal p-values only satisfy the legacy output interface; they are not e-values.
+    (evalues=1 ./ result.pvalues, rjs_idx=result.rjs_idx)
+end
+
 function (::UniversalInferenceEvalues)(Zs, α, effect_size; Ĝ=nothing, 𝒢=nothing, G_oracle=nothing, σs=nothing)
     if isa(effect_size, Number) 
         effect_size = Dirac(effect_size)
@@ -87,7 +96,7 @@ function (::UniversalInferenceEvalues)(Zs, α, effect_size; Ĝ=nothing, 𝒢=no
     (evalues=evals, rjs_idx=rjs_idx)
 end 
 
-function (::FLocalizedMixtureEvalues)(Zs, α, effect_size; Ĝ=nothing, 𝒢=nothing, G_oracle=nothing, σs=nothing)
+function (::FLocalizedMixtureEvalues)(Zs, α, effect_size; Ĝ=nothing, 𝒢=nothing, G_oracle=nothing, σs=nothing, optimizer=Gurobi.Optimizer)
 
     evals_plugin = PluginMixtureEvalues()(Zs, α, effect_size; Ĝ=Ĝ, 𝒢=𝒢, G_oracle=G_oracle, σs=σs).evalues
 
@@ -103,7 +112,12 @@ function (::FLocalizedMixtureEvalues)(Zs, α, effect_size; Ĝ=nothing, 𝒢=not
     S² = ScaledChiSquareSample.(Zs)
     fitted_dkw = fit(dkw, S²)
 
-    model = Model(Gurobi.Optimizer)
+    # The NPMLE must satisfy the grid and DKW constraints before screening.
+    fitted_cdf = cdf.(Ref(Ĝ), collect(keys(fitted_dkw.summary)))
+    screen = issubset(support(Ĝ), support(𝒢)) &&
+        all(abs.(fitted_cdf .- collect(values(fitted_dkw.summary))) .<= fitted_dkw.band)
+
+    model = Model(optimizer)
     set_optimizer_attribute(model, "OutputFlag", 0)
 
     G = Empirikos.prior_variable!(model, 𝒢)
@@ -111,11 +125,23 @@ function (::FLocalizedMixtureEvalues)(Zs, α, effect_size; Ĝ=nothing, 𝒢=not
     #    @showprogress dt = 1 desc = "floc_iters" for i in eachindex(Zs)
 
     for i in eachindex(Zs)
-        (evals_plugin[i] <=  1 / α) && continue
+        screen && (evals_plugin[i] < 1 / α) && continue
         Z_tmp = Zs[i]
         Msq = Empirikos.ScaledChiSquareSample(Z_tmp.mean_squares, Z_tmp.mean_squares_dof)
         @objective(model, Max,  pdf(G, Msq))
         optimize!(model)
+        status = termination_status(model)
+        if status == MOI.INFEASIBLE_OR_UNBOUNDED
+            set_optimizer_attribute(model, "DualReductions", 0)
+            optimize!(model)
+            status = termination_status(model)
+        end
+        # All hypotheses share the same feasible set.
+        if status == MOI.INFEASIBLE && !screen && i == firstindex(Zs)
+            return (evalues=zero(evals), rjs_idx=falses(length(Zs)))
+        end
+        (status == MOI.OPTIMAL && primal_status(model) == MOI.FEASIBLE_POINT) ||
+            error("CUI LP failed for hypothesis $i: termination=$status, primal=$(primal_status(model)), raw=$(raw_status(model))")
         G_cui_var = G()
         eval_cui_denominators[i] = pdf(product_distribution((λ=Dirac(0), σ²=G_cui_var)), Z_tmp)
         evals[i] = eval_cui_numerators[i] / eval_cui_denominators[i]
@@ -124,4 +150,4 @@ function (::FLocalizedMixtureEvalues)(Zs, α, effect_size; Ĝ=nothing, 𝒢=not
     adjusted_evals = adjust(min.(1 ./ evals, 1), BenjaminiHochberg())
     rjs_idx = adjusted_evals .<= α * 0.9
     (evalues=evals, rjs_idx=rjs_idx)
-end 
+end

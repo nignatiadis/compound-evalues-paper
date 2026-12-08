@@ -25,6 +25,8 @@ The main files in this repository include:
 - `run_simulation.jl` - Main simulation script (requires task ID as command line argument)
 - `analyze_simulations.jl` - Analysis of simulation results
 - `figures.qmd` - Quarto document for generating figures
+- `one_sided_ttest.jl` - Upper-tail t-test p-values with BH
+- `add_one_sided_ttest.jl` - Add this benchmark by replaying the original data draws, with validation against saved results
 
 ### High-Performance Computing
 - `simulations.sbatch` - SLURM batch script for running simulations on HPC clusters
@@ -62,7 +64,7 @@ Pkg.instantiate()
 The simulation script `run_simulation.jl` is designed for parallel execution across different parameter combinations.
 
 #### Local Execution
-To run a single simulation task locally, you need to specify a task ID (1-96, corresponding to different combinations of variance settings, effect sizes, and K values):
+To run a single simulation task locally, you need to specify a task ID (1-68, corresponding to different combinations of variance settings, effect sizes, and sample sizes):
 
 ```julia
 julia --project=. run_simulation.jl 1
@@ -71,10 +73,12 @@ julia --project=. run_simulation.jl 1
 The task ID determines which parameter combination to run:
 - Variance settings: Dirac(1.0) and Uniform(0.5, 2.0)  
 - Effect sizes: 2.0 to 6.0 in steps of 0.25
-- K values: 5 and 10
+- Observations per hypothesis: 5 and 10 (called `K` in the code and `n` in the paper)
+
+There are 2,000 hypotheses, of which 1,800 are null (called `n` and `n0` in the code). All e-value methods target the positive effect. The original `ttest_pvalues` benchmark uses two-sided t-test p-values; `ttest_pvalues_onesided` uses upper-tail p-values. Both use BH at level 0.1.
 
 #### HPC Cluster
-For large-scale simulations on an HPC cluster with SLURM (runs all 96 parameter combinations in parallel):
+For large-scale simulations on an HPC cluster with SLURM (runs all 68 parameter combinations in parallel):
 ```bash
 sbatch simulations.sbatch
 ```
@@ -90,6 +94,19 @@ To reproduce the figures from the paper:
 ```bash
 quarto render figures.qmd
 ```
+
+This reads the full `simulation_results.csv` and writes `power_plot_2x2.pdf` and `fdr_plot_2x2.pdf`. A fresh cluster run includes one-sided t-test BH directly; no replay or additional plotting input is needed.
+
+### Adding one-sided BH and FDR figures from saved results
+
+If the original `simulation_results.csv` and the 68 original `.jld2` files are available locally, run:
+
+```bash
+julia --project=. add_one_sided_ttest.jl
+quarto render figures.qmd
+```
+
+Run `julia --project=. test_cui.jl` to check CUI screening against unscreened optimization, empty localizations, and solver failures. This requires working MOSEK and Gurobi licenses.
 
 ## Citation
 

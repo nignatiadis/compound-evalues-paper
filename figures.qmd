@@ -30,11 +30,12 @@ all(summary_df$FDR <= 0.1)
 ```{r}
 method_labels <- c(
   "ztest" = "z-Oracle",
+  "ttest_pvalues_onesided" = "t (p-BH)",
+  "ttest" = "t (e-BH)",
+  "universal" = "UI",
   "oracle" = "EB-Oracle",
   "plugin" = "EB (ours)",
-  "flocalized" = "CUI (ours)",
-  "ttest" = "t",
-  "universal" = "UI"
+  "flocalized" = "CUI (ours)"
 )
 
 # Update the dataframe with better labels
@@ -87,9 +88,10 @@ method_colors <- c(
   "CUI (ours)" = "#E41A1C",    # Red
   "EB-Oracle" = "#377EB8",        # Blue
   "EB (ours)" = "#4DAF4A",       # Green
-  "t" = "#984EA3",        # Purple
+  "t (e-BH)" = "#984EA3",        # Purple
   "UI" = "#FF7F00",     # Orange
-  "z-Oracle" = "#A65628"         # Brown
+  "z-Oracle" = "#A65628",        # Brown
+  "t (p-BH)" = "#222222"
 )
 ```
 
@@ -103,21 +105,35 @@ power_plot_2x2 <- ggplot(summary_df_plot, aes(x = effect_size, y = Power,
   geom_point(size = 2.4, alpha=0.9) + 
  facet_grid(variance_label ~ K_label, 
              labeller = labeller(variance_label = label_parsed, K_label = label_value)) +  scale_color_manual(values = method_colors, name = "Method") +
-  scale_shape_manual(values = c(8, 17, 15, 18, 19, 16), name = "Method") +
-  scale_linetype_manual(values = c(1, 2, 3, 4, 5, 6), name = "Method") +
+  scale_shape_manual(values = c(8, 1, 19, 16, 17, 15, 18), name = "Method") +
+  scale_linetype_manual(values = c(1, 1, 5, 6, 2, 3, 4), name = "Method") +
   scale_y_continuous(limits = c(0, 1), breaks = seq(0, 1, 0.2)) +
   labs(
     x = "Effect Size",
     y = "Power",
   ) +
   theme_publication() +
-  guides(color = guide_legend(nrow = 1),
-         shape = guide_legend(nrow = 1),
-         linetype = guide_legend(nrow = 1))
+  guides(color = guide_legend(nrow = 2, byrow = TRUE),
+         shape = guide_legend(nrow = 2, byrow = TRUE),
+         linetype = guide_legend(nrow = 2, byrow = TRUE))
 
 power_plot_2x2
 ```
 
 ```{r}
 ggsave("power_plot_2x2.pdf", power_plot_2x2, width = 8, height = 5, dpi = 500)
+```
+
+```{r}
+fdr_plot_2x2 <- power_plot_2x2 +
+  aes(y = FDR) +
+  scale_y_continuous(limits = c(0, 0.2), breaks = seq(0, 0.2, 0.05)) +
+  geom_hline(yintercept = 0.1, linetype = "dashed") +
+  labs(y = "Empirical FDR")
+
+fdr_plot_2x2
+```
+
+```{r}
+ggsave("fdr_plot_2x2.pdf", fdr_plot_2x2, width = 8, height = 5, dpi = 500)
 ```

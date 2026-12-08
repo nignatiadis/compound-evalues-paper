@@ -23,7 +23,7 @@ include(joinpath(dir, "methods.jl"))
 
 
 # Monte Carlo replicates
-nreps = 200
+nreps = 500
 
 
 Random.seed!(1)
@@ -89,6 +89,7 @@ npmle_G = NPMLE(𝒢, mosek_attrib)
         oracle = OracleEvalues(),
         ttest  = TTestEvalues(),
         ttest_pvalues = TTestPvalues(),
+        ttest_pvalues_onesided = OneSidedTTestPvalues(),
         universal = UniversalInferenceEvalues(),
         plugin = PluginMixtureEvalues(),
         flocalized = FLocalizedMixtureEvalues(),
