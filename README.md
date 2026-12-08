@@ -25,7 +25,6 @@ The main files in this repository include:
 - `run_simulation.jl` - Main simulation script (requires task ID as command line argument)
 - `analyze_simulations.jl` - Analysis of simulation results
 - `figures.qmd` - Quarto document for generating figures
-- `one_sided_ttest.jl` - Upper-tail t-test p-values with BH
 - `add_one_sided_ttest.jl` - Add this benchmark by replaying the original data draws, with validation against saved results
 
 ### High-Performance Computing

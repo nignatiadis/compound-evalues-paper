@@ -5,8 +5,8 @@
 using Gurobi
 using Empirikos
 using JuMP
-
-include(joinpath(@__DIR__, "one_sided_ttest.jl"))
+using Distributions
+using MultipleTesting
 
 struct OracleEvalues end 
 struct ZTestEvalues end 
@@ -77,9 +77,10 @@ function (::TTestPvalues)(Zs, α, effect_size; Ĝ=nothing, 𝒢=nothing, G_orac
 end 
 
 function (::OneSidedTTestPvalues)(Zs, α, effect_size; kwargs...)
-    result = one_sided_ttest(getproperty.(Zs, :tstat), getproperty.(Zs, :ν), α)
+    pvalues = [ccdf(TDist(z.ν), z.tstat) for z in Zs]
+    rjs_idx = adjust(pvalues, BenjaminiHochberg()) .<= α
     # Reciprocal p-values only satisfy the legacy output interface; they are not e-values.
-    (evalues=1 ./ result.pvalues, rjs_idx=result.rjs_idx)
+    (evalues=1 ./ pvalues, rjs_idx=rjs_idx)
 end
 
 function (::UniversalInferenceEvalues)(Zs, α, effect_size; Ĝ=nothing, 𝒢=nothing, G_oracle=nothing, σs=nothing)
